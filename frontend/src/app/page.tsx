@@ -1,58 +1,42 @@
 'use client';
+import {useState, useRef} from 'react';
+import {FileText, UploadCloud, ArrowRight, Download, RotateCcw, ShieldCheck, Sparkles, CheckCircle2, X, ChevronDown, Target, BarChart3, Briefcase, GraduationCap, Github, AlertCircle} from 'lucide-react';
+import {analyzeResume,downloadReport} from '@/services/api';
+import type {AnalysisResult} from '@/types';
 
-import { useState } from 'react';
-import Header from '@/components/Header';
-import Hero from '@/components/Hero';
-import UploadSection from '@/components/UploadSection';
-import ResultsDashboard from '@/components/ResultsDashboard';
-import LoadingOverlay from '@/components/LoadingOverlay';
-import Footer from '@/components/Footer';
-import { analyzeResume } from '@/services/api';
-import { AnalysisResult } from '@/types';
-
-export default function Home() {
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [results, setResults] = useState<AnalysisResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleAnalyze = async (file: File, jobDescription: string, useGemini: boolean) => {
-    setIsAnalyzing(true);
-    setError(null);
-    setResults(null);
-
-    try {
-      const data = await analyzeResume(file, jobDescription, useGemini);
-      setResults(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred');
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
-
-  const handleReset = () => {
-    setResults(null);
-    setError(null);
-  };
-
-  return (
-    <main className="min-h-screen flex flex-col justify-between relative bg-[#050505]">
-      <Header onReset={handleReset} isAnalyzing={isAnalyzing} />
-
-      {isAnalyzing && <LoadingOverlay />}
-
-      <div className="flex-grow">
-        {results ? (
-          <ResultsDashboard results={results} onReset={handleReset} />
-        ) : (
-          <>
-            <Hero />
-            <UploadSection onAnalyze={handleAnalyze} error={error} />
-          </>
-        )}
-      </div>
-
-      <Footer />
-    </main>
-  );
+const measures = [
+ ['Sections','section_completeness',20],['Keywords','keyword_relevance',20],['Skills','skill_relevance',20],
+ ['Formatting','formatting_score',15],['Experience','experience_clarity',15],['Projects','project_impact',10]
+] as const;
+function Chips({items,kind=''}:{items?:string[];kind?:string}) {
+ return <div className="chips">{items?.length ? items.map((s,i)=><span className={'chip '+kind} key={i}>{s}</span>):<span className="muted">None detected</span>}</div>;
+}
+export default function Home(){
+ const [file,setFile]=useState<File|null>(null),[jd,setJd]=useState(''),[gemini,setGemini]=useState(false),[busy,setBusy]=useState(false),[reporting,setReporting]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<AnalysisResult|null>(null),[drag,setDrag]=useState(false),[tab,setTab]=useState<'overview'|'details'|'coach'>('overview');
+ const input=useRef<HTMLInputElement>(null);
+ function select(f?:File){setError('');if(!f)return;if(!/\.(pdf|docx)$/i.test(f.name)||!f.size||f.size>5*1024*1024){setError('Select a readable PDF or DOCX under 5 MB.');return;}setFile(f);}
+ async function analyze(){if(!file||busy)return;setBusy(true);setError('');try{const data=await analyzeResume(file,jd,gemini);setResult(data);setTab('overview');window.scrollTo({top:0,behavior:'smooth'});}catch(e){setError(e instanceof Error?e.message:'Analysis failed. Try again.');}finally{setBusy(false);}}
+ async function report(){if(!result)return;setReporting(true);setError('');try{await downloadReport(result);}catch(e){setError(e instanceof Error?e.message:'Report failed.');}finally{setReporting(false);}}
+ const reset=()=>{setResult(null);setFile(null);setJd('');setError('');setGemini(false);};
+ return <div className="shell">
+ <header className="topbar"><button className="brand" onClick={reset} disabled={busy} aria-label="NexGenCV AI home"><span className="brandicon"><FileText size={22}/></span><span>NexGenCV<span className="brandai"> AI</span></span></button><div className="topactions"><span className="status"><span/>Resume intelligence</span><a className="iconbtn" href="https://github.com/Dhavalll18/NexGenCV-AI" target="_blank" rel="noreferrer" aria-label="GitHub repository"><Github size={19}/></a></div></header>
+ <main>
+ {error&&<div className="error" role="alert"><AlertCircle size={18}/>{error}<button onClick={()=>setError('')} aria-label="Dismiss error"><X size={16}/></button></div>}
+ {!result?<><section className="intro"><div className="eyebrow"><Sparkles size={15}/> Resume analysis</div><h1>Make your next<br className="desktop"/> move count.</h1><p>Understand your resume, compare it with a target role, and turn real feedback into practical improvements.</p></section>
+ <div className="workgrid"><section className="glass upload"><div className="cardhead"><div><h2>Analyze resume</h2><p>Upload your latest resume to get started.</p></div><FileText size={24} className="muted"/></div>
+ <div className={'drop '+(drag?'drag ':'')+(file?'selected':'')} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);select(e.dataTransfer.files[0]);}}>
+ <input ref={input} type="file" accept=".pdf,.docx" onChange={e=>select(e.target.files?.[0])} hidden/>
+ <button className="dropbutton" onClick={()=>input.current?.click()} disabled={busy}><span className="dropicon">{file?<CheckCircle2 size={27}/>:<UploadCloud size={27}/>}</span><strong>{file?file.name:'Drop your resume here'}</strong><span>{file?Math.ceil(file.size/1024)+' KB · Click to replace':'PDF or DOCX · maximum 5 MB'}</span>{!file&&<span className="browse">Browse files</span>}</button>{file&&<button className="remove" onClick={()=>{setFile(null);if(input.current)input.current.value=''}} aria-label="Remove file" disabled={busy}><X size={17}/></button>}</div>
+ <label className="fieldlabel" htmlFor="jd">Target job description <span>Optional</span></label><textarea id="jd" value={jd} onChange={e=>setJd(e.target.value)} placeholder="Paste the role requirements to compare technical skills…" maxLength={6000} rows={5} disabled={busy}/><div className="counter">{jd.length}/6000</div>
+ <label className="toggleline"><span className="toggleicon"><Sparkles size={20}/></span><span><strong>Gemini coaching</strong><small>Optional AI feedback. Text is sent to Google after basic contact redaction.</small></span><input type="checkbox" role="switch" checked={gemini} onChange={e=>setGemini(e.target.checked)} disabled={busy}/></label>
+ <button className="primary" disabled={busy||!file} onClick={analyze}>{busy?<><span className="spinner"/> Analyzing your resume…</>:<>Analyze resume <ArrowRight size={19}/></>}</button><p className="privacy"><ShieldCheck size={16}/> Temporary files are deleted after analysis.</p></section>
+ <aside className="glass guide"><h2>What you'll get</h2><div className="guideitem"><span><BarChart3 size={22}/></span><div><h3>Resume compatibility</h3><p>A transparent heuristic with six weighted factors — not a hiring prediction.</p></div></div><div className="guideitem"><span><Target size={22}/></span><div><h3>Target role fit</h3><p>Technical skills found and missing from the supplied job description.</p></div></div><div className="guideitem"><span><Sparkles size={22}/></span><div><h3>Actionable feedback</h3><p>Specific improvement suggestions, plus optional Gemini coaching.</p></div></div><div className="guideitem"><span><Download size={22}/></span><div><h3>Portable report</h3><p>Download your results as a PDF for your own review.</p></div></div></aside></div></>:<>
+ <section className="resulthead"><div><p className="eyebrow"><CheckCircle2 size={16}/> Analysis complete</p><h1>{result.candidate?.name||'Your resume'}</h1><p>{result.domain?.primary||'General'} · {result.parsing_method||'standard'} extraction</p></div><div className="actions"><button className="secondary" onClick={reset}><RotateCcw size={16}/> New analysis</button><button className="primary compact" onClick={report} disabled={reporting}><Download size={17}/>{reporting?'Preparing…':'Download PDF'}</button></div></section>
+ <nav className="segments" aria-label="Analysis sections">{(['overview','details','coach'] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='overview'?'Overview':t==='details'?'Resume details':'Coaching'}</button>)}</nav>
+ {tab==='overview'&&<div className="resultsgrid"><section className="glass scorepanel"><h2>Resume compatibility</h2><div className="ring" style={{'--score':result.ats_score+'%'} as React.CSSProperties}><div><strong>{result.ats_score}</strong><small>/ 100</small></div></div><h3>{result.score_category}</h3><p className="muted">Heuristic estimate, not an employer ATS result.</p><div className="metrics">{measures.map(([name,key,weight])=><div key={key}><div className="metriclabel"><span>{name} <small>{weight}% weight</small></span><b>{result.score_breakdown[key]}</b></div><div className="track"><div style={{width:Math.max(0,Math.min(100,result.score_breakdown[key]))+'%'}}/></div></div>)}</div></section>
+ <div className="stack"><section className="glass panel"><h2>Target role match</h2>{result.job_match?<><div className="bigstat">{result.job_match.coverage===null?'—':result.job_match.coverage+'%'}</div><p className="muted">Recognized technical skill coverage ({result.job_match.matched.length}/{result.job_match.required_count}); not a hiring probability.</p><h3>Matched skills</h3><Chips items={result.job_match.matched} kind="good"/><h3>Not detected</h3><Chips items={result.job_match.missing} kind="warn"/></>:<p className="muted">No job description provided. Add one in a new analysis to compare skills.</p>}</section><section className="glass panel"><h2>Priority improvements</h2>{result.issues?.length?result.issues.map((issue,i)=><div className="issue" key={i}><span className="severity">{issue.severity}</span><div><strong>{issue.description||issue.message||issue.category}</strong><p>{issue.suggestion}</p></div></div>):<p className="muted">No issues detected by the heuristic checks.</p>}</section></div></div>}
+ {tab==='details'&&<div className="resultsgrid"><section className="glass panel"><h2>Detected skills</h2>{(['programming_languages','frameworks','tools','databases','soft_skills','other'] as const).map(k=><div key={k}><h3>{k.replaceAll('_',' ')}</h3><Chips items={result.skills[k]}/></div>)}<h3>Domain keywords</h3><Chips items={result.keywords_analysis?.found_keywords||result.keywords_analysis?.found}/></section><div className="stack"><section className="glass panel"><h2><Briefcase size={20}/> Experience</h2>{result.experience?.positions?.length?result.experience.positions.map((p,i)=><div className="entry" key={i}><strong>{p.role||'Role not detected'} · {p.company||'Company not detected'}</strong><small>{p.duration||'Duration not detected'}</small><p>{p.description}</p></div>):<p className="muted">No positions detected.</p>}</section><section className="glass panel"><h2>Projects</h2>{result.projects?.length?result.projects.map((p,i)=><div className="entry" key={i}><strong>{p.title}</strong><p>{p.description}</p><Chips items={p.technologies}/></div>):<p className="muted">No projects detected.</p>}</section><section className="glass panel"><h2><GraduationCap size={21}/> Education</h2>{result.education?.length?result.education.map((e,i)=><div className="entry" key={i}><strong>{e.degree||'Degree not detected'}</strong><p>{[e.institution,e.year,e.gpa].filter(Boolean).join(' · ')}</p></div>):<p className="muted">No education detected.</p>}</section></div></div>}
+ {tab==='coach'&&<div className="resultsgrid"><section className="glass panel"><h2>Resume recommendations</h2>{result.suggestions?.length?result.suggestions.map((s,i)=><div className="entry" key={i}><span className="severity">{s.priority}</span><strong>{s.title}</strong><p>{s.description}</p>{s.examples?.map((x,j)=><p key={j}>{x}</p>)}</div>):<p className="muted">No suggestions returned.</p>}</section><section className="glass panel"><h2><Sparkles size={21}/> Gemini coaching</h2>{result.gemini_feedback?<><p>{result.gemini_feedback.summary}</p>{(['strengths','improvements','interview_questions'] as const).map(k=><div key={k}><h3>{k.replaceAll('_',' ')}</h3><ul>{result.gemini_feedback?.[k].map((v,i)=><li key={i}>{v}</li>)}</ul></div>)}</>:<p className="muted">{result.gemini_status==='not_requested'?'Gemini coaching was not requested.':'Gemini feedback unavailable. Your local analysis is still complete.'}</p>}</section></div>}
+ </>}
+ </main><footer><span>NexGenCV AI · Dhaval Zala</span><span>Private by design · No hiring prediction</span></footer></div>;
 }

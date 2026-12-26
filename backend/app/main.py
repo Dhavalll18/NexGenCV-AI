@@ -8,6 +8,9 @@ from fastapi.responses import JSONResponse, Response
 import os
 import logging
 import tempfile
+import time
+from collections import deque
+from threading import Lock
 from typing import Optional
 
 from app.services.resume_parser import ResumeParser
@@ -47,6 +50,18 @@ logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB Limit
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+# Protect the shared public Gemini quota; local analysis remains available.
+_gemini_attempts = deque()
+_gemini_lock = Lock()
+def allow_gemini():
+    now = time.monotonic()
+    with _gemini_lock:
+        while _gemini_attempts and now - _gemini_attempts[0] >= 60:
+            _gemini_attempts.popleft()
+        if len(_gemini_attempts) >= 6:
+            return False
+        _gemini_attempts.append(now)
+        return True
 
 
 @app.get("/")
@@ -127,7 +142,12 @@ async def analyze_resume(file: UploadFile = File(...), job_description: str = Fo
         )
         
         job_match = match_skills(skills_data, skill_extractor.extract(job_description)) if job_description.strip() else None
-        feedback, gemini_status = (await generate_feedback(parsed_data["raw_text"],job_description,parsed_data["candidate"])) if use_gemini else (None,"not_requested")
+        feedback, gemini_status = None, "not_requested"
+        if use_gemini:
+            if not allow_gemini():
+                gemini_status = "rate_limited"
+            else:
+                feedback, gemini_status = await generate_feedback(parsed_data["raw_text"], job_description, parsed_data["candidate"])
         # Build response schema
         response = AnalysisResponse(
             success=True,
@@ -171,9 +191,11 @@ async def download_report(request: Request):
     Generate downloadable PDF report from analysis results.
     """
     try:
-        raw = await request.body()
-        if len(raw) > 1_000_000:
-            raise HTTPException(413, "Report payload exceeds 1 MB.")
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 1_000_000:
+                raise HTTPException(413, "Report payload exceeds 1 MB.")
+            raw.extend(chunk)
         analysis_data = AnalysisResponse.model_validate_json(raw).model_dump()
         pdf_bytes = await run_in_threadpool(report_generator.generate_pdf, analysis_data)
         

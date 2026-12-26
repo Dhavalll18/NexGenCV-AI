@@ -4,14 +4,17 @@ import os
 import re
 import httpx
 from pydantic import BaseModel, Field
+from typing import Annotated
+
+FeedbackItem = Annotated[str, Field(min_length=1, max_length=500)]
 
 logger = logging.getLogger(__name__)
 
 class Feedback(BaseModel):
-    summary: str = Field(max_length=1500)
-    strengths: list[str] = Field(max_length=5)
-    improvements: list[str] = Field(max_length=6)
-    interview_questions: list[str] = Field(max_length=5)
+    summary: str = Field(min_length=1, max_length=1500)
+    strengths: list[FeedbackItem] = Field(max_length=5)
+    improvements: list[FeedbackItem] = Field(max_length=6)
+    interview_questions: list[FeedbackItem] = Field(max_length=5)
 
 def redact(text, candidate):
     for field in ("name","email","phone","location","linkedin","github"):

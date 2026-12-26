@@ -43,6 +43,21 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(parser._estimate_duration_months("Jun 2025 – Jul 2025"),2)
         self.assertEqual(parser._estimate_duration_months("Unknown"),0)
         self.assertEqual(parser._extract_experience("Python skills", "").positions,[])
+    def test_keyword_boundaries(self):
+        from app.services.ats_scorer import ATSScorer
+        self.assertFalse(ATSScorer._has_keyword("capital investment", "api"))
+        self.assertTrue(ATSScorer._has_keyword("Built an API.", "api"))
+        self.assertFalse(ATSScorer._has_keyword("redeveloped", "developed"))
+
+    def test_gemini_rate_limit(self):
+        from app.main import allow_gemini, _gemini_attempts
+        _gemini_attempts.clear()
+        try:
+            self.assertTrue(all(allow_gemini() for _ in range(6)))
+            self.assertFalse(allow_gemini())
+        finally:
+            _gemini_attempts.clear()
+
     def test_gemini_optional(self):
         provider=Feedback(summary="Test feedback",strengths=["Python"],improvements=["Clarify scope"],interview_questions=["Explain REST"])
         with patch("app.main.generate_feedback",new=AsyncMock(return_value=(provider,"gemini"))):

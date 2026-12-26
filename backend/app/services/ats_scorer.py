@@ -50,6 +50,11 @@ class ATSScorer:
         'summary', 'projects', 'certifications'
     ]
     
+    @staticmethod
+    def _has_keyword(text: str, keyword: str) -> bool:
+        """Match complete words/phrases, not substrings like 'api' in 'capital'."""
+        return bool(re.search(r"(?<!\w)" + re.escape(keyword.casefold()) + r"(?!\w)", text.casefold()))
+
     def calculate_score(
         self, 
         parsed_data: Dict, 
@@ -71,7 +76,6 @@ class ATSScorer:
         # OCR adjustment factors (reduce strictness for OCR text)
         is_ocr = parsing_method == "ocr"
         ocr_penalty_reduction = 0.7 if is_ocr else 1.0  # Reduce penalties by 30% for OCR
-        ocr_min_score_floor = 25 if is_ocr else 0  # Minimum score floor for OCR
         
         raw_text = parsed_data.get('raw_text', '')
         sections = parsed_data.get('sections', {})
@@ -119,9 +123,6 @@ class ATSScorer:
             project_score * weights['project_impact']
         )
         
-        # Apply OCR minimum score floor
-        if is_ocr and final_score < ocr_min_score_floor:
-            final_score = ocr_min_score_floor
         
         # Determine category
         category = self._get_score_category(final_score)
@@ -179,14 +180,14 @@ class ATSScorer:
         text_lower = text.lower()
         keywords = self.DOMAIN_KEYWORDS.get(domain, self.DOMAIN_KEYWORDS['General'])
         
-        found = sum(1 for kw in keywords if kw in text_lower)
+        found = sum(1 for kw in keywords if self._has_keyword(text_lower, kw))
         
         # Also check for general action verbs
         action_verbs = [
             'achieved', 'built', 'created', 'delivered', 'enhanced',
             'generated', 'improved', 'launched', 'managed', 'optimized'
         ]
-        verb_count = sum(1 for v in action_verbs if v in text_lower)
+        verb_count = sum(1 for v in action_verbs if self._has_keyword(text_lower, v))
         
         keyword_ratio = found / len(keywords)
         verb_ratio = min(1.0, verb_count / 5)
@@ -200,7 +201,7 @@ class ATSScorer:
         
         # Required sections (60 points)
         for section in self.REQUIRED_SECTIONS:
-            if section in sections and len(sections[section].strip()) > 50:
+            if section in sections and len(sections[section].strip()) > 12:
                 score += 20
         
         # Contact info (20 points)
@@ -281,7 +282,7 @@ class ATSScorer:
             score += 30
         elif skills.total_count >= 5:
             score += 20
-        else:
+        elif skills.total_count > 0:
             score += 10
         
         # Bonus for technical skills
@@ -536,7 +537,7 @@ class ATSScorer:
         
         # Keywords suggestions
         domain_keywords = self.DOMAIN_KEYWORDS.get(domain, self.DOMAIN_KEYWORDS['General'])
-        missing_keywords = [kw for kw in domain_keywords if kw not in text_lower][:5]
+        missing_keywords = [kw for kw in domain_keywords if not self._has_keyword(text_lower, kw)][:5]
         if missing_keywords:
             suggestions.append(Suggestion(
                 category='Keywords',
@@ -575,10 +576,10 @@ class ATSScorer:
         text_lower = text.lower()
         domain_keywords = self.DOMAIN_KEYWORDS.get(domain, self.DOMAIN_KEYWORDS['General'])
 
-        found = [kw for kw in domain_keywords if kw in text_lower]
-        missing = [kw for kw in domain_keywords if kw not in text_lower]
+        found = [kw for kw in domain_keywords if self._has_keyword(text_lower, kw)]
+        missing = [kw for kw in domain_keywords if not self._has_keyword(text_lower, kw)]
         general_keywords = self.DOMAIN_KEYWORDS['General']
-        recommended = [kw for kw in general_keywords if kw not in text_lower and kw not in found]
+        recommended = [kw for kw in general_keywords if not self._has_keyword(text_lower, kw) and kw not in found]
         match_pct = int((len(found) / max(len(domain_keywords), 1)) * 100)
 
         return KeywordsAnalysis(
