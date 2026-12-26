@@ -2,7 +2,7 @@
 
 Resume intelligence and coaching project built with Next.js, TypeScript, Tailwind CSS, FastAPI, Python and optional Gemini feedback.
 
-[Open live app](https://nexgencv-ai.vercel.app/) · [Interview walkthrough](INTERVIEW_GUIDE.md)
+[Open live app](https://nexgencv-ai.vercel.app/)
 
 ## Live screenshots
 
