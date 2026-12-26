@@ -4,6 +4,16 @@ Resume intelligence and coaching project built with Next.js, TypeScript, Tailwin
 
 [Open live app](https://nexgencv-ai.vercel.app/) · [Interview walkthrough](INTERVIEW_GUIDE.md)
 
+## Live screenshots
+
+Light mode · live resume upload interface
+
+![NexGenCV light mode](docs/screenshots/light.jpg)
+
+Dark mode · same functional workspace
+
+![NexGenCV dark mode](docs/screenshots/dark.jpg)
+
 ## Features
 
 - Upload PDF or DOCX resumes up to 5 MB. Layout-sorted PyMuPDF parsing preserves text boxes and columns. OCR fallback for scanned PDFs when Tesseract and Poppler are installed.
