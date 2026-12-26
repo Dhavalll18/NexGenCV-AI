@@ -6,6 +6,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 import os
+import logging
 import tempfile
 from typing import Optional
 
@@ -22,11 +23,11 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Production CORS configuration
+# Public API: do not enable credentialed requests with wildcard origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -37,6 +38,8 @@ ats_scorer = ATSScorer()
 skill_extractor = SkillExtractor()
 domain_classifier = DomainClassifier()
 report_generator = ReportGenerator()
+
+logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB Limit
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
@@ -62,7 +65,7 @@ async def analyze_resume(file: UploadFile = File(...)):
     Analyze uploaded resume file (PDF/DOCX) and generate ATS score, skill matrix, and insights.
     """
     # 1. Validate file extension
-    file_ext = os.path.splitext(file.filename)[1].lower()
+    file_ext = os.path.splitext(file.filename or "")[1].lower()
     if file_ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
@@ -70,7 +73,9 @@ async def analyze_resume(file: UploadFile = File(...)):
         )
     
     # 2. Read file content
-    content = await file.read()
+    content = await file.read(MAX_FILE_SIZE + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     
     # 3. Validate file size
     if len(content) > MAX_FILE_SIZE:
@@ -128,7 +133,8 @@ async def analyze_resume(file: UploadFile = File(...)):
         return response
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
+        logger.exception("Resume processing failed")
+        raise HTTPException(status_code=500, detail="Unable to process the resume.") from e
     finally:
         if tmp_path and os.path.exists(tmp_path):
             try:
@@ -154,7 +160,8 @@ async def download_report(request: Request):
             }
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Report generation error: {str(e)}")
+        logger.exception("Report generation failed")
+        raise HTTPException(status_code=500, detail="Unable to generate the report.") from e
 
 
 if __name__ == "__main__":
