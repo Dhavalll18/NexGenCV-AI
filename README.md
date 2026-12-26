@@ -24,7 +24,7 @@ Dark mode · same functional workspace
 - Responsive frosted-glass dashboard with persisted light/dark preference, explicit loading/error states and report download.
 - Process-local request and Gemini quota limits, declared body-size guard, report streaming size check and no-store API responses.
 
-**The ATS score is a heuristic estimate, not an actual employer ATS result.** Extraction can be incomplete. Missing qualifications and dates are not fabricated. Gemini output should be reviewed before using it.
+**The ATS score is a heuristic estimate, not an actual employer ATS result.** Project scoring averages distinct project quality (title, technology/method details, substantive contributions, action verbs, and stated quantitative evidence); it does not reward project count or treat live-demo/source links as projects. The parser does not verify resume claims. Section completeness treats certifications as optional supporting evidence, and keyword relevance is a broad domain heuristic with separate job-description skill coverage. Use only truthful achievements and skills. Extraction can be incomplete. Missing qualifications and dates are not fabricated. Gemini output should be reviewed before using it.
 
 ## Architecture
 
