@@ -1,9 +1,11 @@
 """Optional, opt-in Gemini resume feedback. Local scoring is independent."""
-import json
+import logging
 import os
 import re
 import httpx
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 class Feedback(BaseModel):
     summary: str = Field(max_length=1500)
@@ -24,7 +26,7 @@ async def generate_feedback(resume_text, job_description, candidate):
     key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if not key:
         return None,"not_configured"
-    model=os.getenv("GEMINI_MODEL","gemini-2.5-flash").removeprefix("models/")
+    model=os.getenv("GEMINI_MODEL","gemini-3.5-flash-lite").removeprefix("models/")
     if not re.fullmatch(r"[a-zA-Z0-9_.-]+",model):
         return None,"unavailable"
     prompt = (
@@ -47,7 +49,11 @@ async def generate_feedback(resume_text, job_description, candidate):
             text="".join(p.get("text","") for p in parts if not p.get("thought"))
             feedback=Feedback.model_validate_json(text)
             return feedback,"gemini"
-    except (httpx.HTTPError,KeyError,IndexError,ValueError,TypeError):
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Gemini request failed: model=%s status=%s", model, exc.response.status_code)
+        return None,"unavailable"
+    except (httpx.HTTPError,KeyError,IndexError,ValueError,TypeError) as exc:
+        logger.warning("Gemini feedback unavailable: model=%s error_type=%s", model, type(exc).__name__)
         return None,"unavailable"
 
 
