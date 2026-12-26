@@ -123,6 +123,9 @@ export interface AnalysisResult {
   issues?: ATSIssue[];
   suggestions?: Suggestion[];
   keywords_analysis?: KeywordsAnalysis;
+  gemini_status?: string;
+  gemini_feedback?: {summary: string; strengths: string[]; improvements: string[]; interview_questions: string[]} | null;
+  job_match?: {matched: string[]; missing: string[]; required_count: number; coverage: number | null} | null;
   parsing_method?: 'standard' | 'ocr' | 'ocr_unavailable' | string;
   ocr_confidence?: 'low' | 'medium' | 'high' | string | null;
 }

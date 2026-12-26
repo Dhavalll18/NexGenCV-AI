@@ -15,13 +15,13 @@ export default function Home() {
   const [results, setResults] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleAnalyze = async (file: File) => {
+  const handleAnalyze = async (file: File, jobDescription: string, useGemini: boolean) => {
     setIsAnalyzing(true);
     setError(null);
     setResults(null);
 
     try {
-      const data = await analyzeResume(file);
+      const data = await analyzeResume(file, jobDescription, useGemini);
       setResults(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred');

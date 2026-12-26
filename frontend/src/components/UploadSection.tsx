@@ -6,11 +6,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { UploadCloud, FileText, AlertCircle, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 interface UploadSectionProps {
-  onAnalyze: (file: File) => void;
+  onAnalyze: (file: File, jobDescription: string, useGemini: boolean) => void;
   error?: string | null;
 }
 
 export default function UploadSection({ onAnalyze, error }: UploadSectionProps) {
+  const [jobDescription, setJobDescription] = useState("");
+  const [useGemini, setUseGemini] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
@@ -31,7 +33,7 @@ export default function UploadSection({ onAnalyze, error }: UploadSectionProps) 
 
   const handleStartAnalysis = () => {
     if (selectedFile) {
-      onAnalyze(selectedFile);
+      onAnalyze(selectedFile, jobDescription, useGemini);
     }
   };
 
@@ -118,11 +120,16 @@ export default function UploadSection({ onAnalyze, error }: UploadSectionProps) 
           </AnimatePresence>
         </div>
 
+        <div className="mt-6 space-y-3">
+          <label htmlFor="job-description" className="block text-sm font-medium text-white">Target job description (optional)</label>
+          <textarea id="job-description" value={jobDescription} onChange={event=>setJobDescription(event.target.value)} maxLength={6000} rows={5} placeholder="Paste role requirements for a technical skill comparison" className="w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-white" />
+          <label className="flex gap-3 items-start text-sm text-zinc-300"><input type="checkbox" checked={useGemini} onChange={event=>setUseGemini(event.target.checked)} className="mt-1" /><span>Use Gemini for additional feedback. Extracted resume text and the job description will be sent to Google after basic contact redaction. Uncheck to keep analysis local.</span></label>
+        </div>
         {/* Action Button */}
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Files processed securely in-memory & deleted instantly</span>
+            <span>Temporary upload is deleted after processing</span>
           </div>
 
           <button

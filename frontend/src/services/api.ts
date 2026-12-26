@@ -2,11 +2,13 @@ import { AnalysisResult } from '@/types';
 
 /**
  * Service module for handling all NexGenCV AI backend API interactions.
- * Kept clean, robust, and production-grade for interview explainability.
+ * Typed API client for analysis and reporting.
  */
-export async function analyzeResume(file: File): Promise<AnalysisResult> {
+export async function analyzeResume(file: File, jobDescription = "", useGemini = false): Promise<AnalysisResult> {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('job_description', jobDescription);
+  formData.append('use_gemini', String(useGemini));
 
   const response = await fetch('/api/analyze', {
     method: 'POST',

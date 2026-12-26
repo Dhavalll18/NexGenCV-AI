@@ -12,7 +12,7 @@ export default function Footer() {
         <div className="flex items-center gap-4 text-zinc-400">
           <span className="flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            100% In-Memory Processing
+            Local scoring · optional Gemini
           </span>
           <span>•</span>
           <span>Privacy Guaranteed</span>

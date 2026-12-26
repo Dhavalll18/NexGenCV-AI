@@ -303,7 +303,7 @@ class ResumeParser:
 
     def _extract_education(self, full_text: str, education_section: str) -> List[Education]:
         education_list = []
-        text_to_analyze = education_section if education_section else full_text
+        text_to_analyze = education_section or ""
         lines = [l.strip() for l in text_to_analyze.split('\n') if l.strip()]
         
         edu_keywords = ['b.e', 'b.tech', 'b.s', 'b.a', 'm.tech', 'm.s', 'hsc', 'ssc', 'bachelor', 'master', 'diploma', 'degree', 'school', 'college', 'university', 'institute']
@@ -356,7 +356,7 @@ class ResumeParser:
 
     def _extract_experience(self, full_text: str, experience_section: str) -> ExperienceSummary:
         positions = []
-        text_to_analyze = experience_section if experience_section else full_text
+        text_to_analyze = experience_section or ""
         entries = self._split_experience_entries(text_to_analyze)
         
         total_months = 0
@@ -367,12 +367,12 @@ class ResumeParser:
                 if exp.duration:
                     total_months += self._estimate_duration_months(exp.duration)
         
-        overall_quality = 75
+        overall_quality = 0
         if positions:
             overall_quality = sum(p.bullet_quality for p in positions) // len(positions)
         
         return ExperienceSummary(
-            total_years=round(max(0.5, total_months / 12), 1),
+            total_years=round(total_months / 12, 1),
             total_months=total_months,
             positions=positions,
             overall_quality=overall_quality
@@ -444,9 +444,9 @@ class ResumeParser:
         quality = 60 + (action_count * 10) + (20 if has_metrics else 0)
         
         return Experience(
-            company=company or "Software Industry",
-            role=role or "Software Engineer / Developer",
-            duration=duration or "2025 – Present",
+            company=company,
+            role=role,
+            duration=duration,
             description='\n'.join(bullets[:6]) if bullets else entry,
             bullet_quality=min(100, quality),
             has_metrics=has_metrics,
@@ -454,20 +454,25 @@ class ResumeParser:
         )
 
     def _estimate_duration_months(self, duration_str: str) -> int:
-        if 'present' in duration_str.lower() or 'current' in duration_str.lower():
-            return 6
-        dates = re.findall(r'\b(20\d{2}|19\d{2})\b', duration_str)
-        if len(dates) >= 2:
-            try:
-                y1, y2 = int(dates[0]), int(dates[1])
-                return max(1, (y2 - y1) * 12)
-            except:
-                pass
-        return 3
+        """Only calculate duration when both calendar months are explicit."""
+        from datetime import date
+        months = {m.lower():i for i,m in enumerate(("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"),1)}
+        matches = re.findall(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*(\d{4})",duration_str,re.I)
+        if not matches:
+            return 0
+        start_month,start_year=months[matches[0][0].lower()],int(matches[0][1])
+        if len(matches)>=2:
+            end_month,end_year=months[matches[1][0].lower()],int(matches[1][1])
+        elif re.search(r"\b(?:present|current)\b",duration_str,re.I):
+            today=date.today()
+            end_month,end_year=today.month,today.year
+        else:
+            return 0
+        return max(0,(end_year-start_year)*12+end_month-start_month+1)
 
     def _extract_projects(self, full_text: str, projects_section: str) -> List[Project]:
         projects = []
-        text_to_analyze = projects_section if projects_section else full_text
+        text_to_analyze = projects_section or ""
         entries = self._split_project_entries(text_to_analyze)
         
         for entry in entries[:6]:
@@ -484,7 +489,7 @@ class ResumeParser:
         
         for line in lines:
             # Match project title lines e.g. Project Name — Subtitle or Tech Stack:
-            is_title = ('—' in line or '-' in line or 'Tech Stack:' in line or 'Tech:' in line) and not line.startswith(('•', '-', '*'))
+            is_title = ('—' in line or ' | ' in line) and not line.startswith(('•', '-', '*')) and not re.match(r'^(?:Tech|Stack|Technologies|Source Code)', line, re.I)
             if is_title and current_entry and len(current_entry) >= 2:
                 entries.append('\n'.join(current_entry))
                 current_entry = []
@@ -527,6 +532,6 @@ class ResumeParser:
             title=title or "Software Project",
             technologies=list(dict.fromkeys(technologies)),  # preserve order, deduplicate
             description='\n'.join(description_bullets[:5]) if description_bullets else None,
-            impact="Full-stack implementation with clean architecture & user workflow optimization.",
+            impact=None,
             score=min(100, score)
         )

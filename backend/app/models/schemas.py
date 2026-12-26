@@ -130,6 +130,9 @@ class AnalysisResponse(BaseModel):
     issues: List[ATSIssue] = []
     suggestions: List[Suggestion] = []
     keywords_analysis: KeywordsAnalysis
+    gemini_status: str = "not_requested"
+    gemini_feedback: Optional[Dict[str, Any]] = None
+    job_match: Optional[Dict[str, Any]] = None
     # OCR metadata
     parsing_method: str = "standard"  # "standard" | "ocr" | "ocr_unavailable"
     ocr_confidence: Optional[str] = None  # "low" | "medium" | "high" (only when OCR used)

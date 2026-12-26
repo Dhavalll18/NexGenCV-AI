@@ -8,8 +8,8 @@ export default function Hero() {
   const targetAudience = [
     { label: 'Students', desc: 'Entry-level optimization' },
     { label: 'Developers', desc: 'Tech stack matrix' },
-    { label: 'Job Seekers', desc: 'ATS pass rate' },
-    { label: 'Recruiters', desc: 'Screening insights' },
+    { label: 'Job Seekers', desc: 'Resume improvement' },
+    { label: 'Recruiters', desc: 'Document insights' },
   ];
 
   return (
@@ -34,7 +34,7 @@ export default function Hero() {
 
         {/* Subtitle */}
         <p className="text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto font-normal leading-relaxed">
-          Upload your resume to calculate instant ATS compatibility, identify critical missing skills, analyze keyword density, and generate recruiter-grade reports.
+          Upload your resume to calculate an estimated ATS compatibility score, identify critical missing skills, analyze keyword density, and generate downloadable reports.
         </p>
 
         {/* Target Users Pill Chips */}

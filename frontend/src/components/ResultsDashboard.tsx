@@ -32,13 +32,15 @@ interface ResultsDashboardProps {
 
 export default function ResultsDashboard({ results, onReset }: ResultsDashboardProps) {
   const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError,setDownloadError] = useState("");
 
   const handleDownload = async () => {
     try {
       setIsDownloading(true);
+      setDownloadError("");
       await downloadReport(results);
     } catch (err) {
-      console.error(err);
+      setDownloadError(err instanceof Error ? err.message : "Report download failed");
     } finally {
       setIsDownloading(false);
     }
@@ -117,6 +119,10 @@ export default function ResultsDashboard({ results, onReset }: ResultsDashboardP
         </div>
       </div>
 
+      {downloadError && <p role="alert" className="text-red-400">{downloadError}</p>}
+      <p className="text-sm text-zinc-400">ATS compatibility is a heuristic estimate, not an employer screening result or hiring prediction.</p>
+      {results.job_match && <section className="glass-card p-6 space-y-3"><h3 className="text-lg font-semibold text-white">Target role skill coverage</h3><p className="text-pink-400 text-2xl font-bold">{results.job_match.coverage === null ? "No recognized technical skills" : results.job_match.coverage + "%"}</p><p className="text-sm text-zinc-400">Recognized skills in job description: {results.job_match.required_count}. This is keyword coverage, not a hiring probability.</p><p className="text-sm text-emerald-300">Matched: {results.job_match.matched.join(", ") || "None detected"}</p><p className="text-sm text-amber-300">Not detected: {results.job_match.missing.join(", ") || "None"}</p></section>}
+      {results.gemini_feedback ? <section className="glass-card p-6 space-y-4"><h3 className="text-lg font-semibold text-white">Gemini coaching feedback</h3><p className="text-zinc-300">{results.gemini_feedback.summary}</p>{(["strengths","improvements","interview_questions"] as const).map(key=><div key={key}><h4 className="font-semibold text-pink-300 capitalize">{key.replace("_"," ")}</h4><ul className="list-disc pl-5 text-zinc-300">{results.gemini_feedback?.[key].map((item,index)=><li key={index}>{item}</li>)}</ul></div>)}</section> : results.gemini_status && results.gemini_status !== "not_requested" && <p role="status" className="glass-card p-4 text-amber-300">Gemini feedback unavailable ({results.gemini_status.replace("_"," ")}). Local resume analysis was completed.</p>}
       {/* Main Grid Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: ATS Score & Score Breakdown */}

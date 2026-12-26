@@ -2,7 +2,7 @@
 NexGenCV AI - FastAPI Engine Entry Point
 AI Powered Resume Intelligence Platform Backend API
 """
-from fastapi import FastAPI, UploadFile, File, HTTPException, Request
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 import os
@@ -16,6 +16,10 @@ from app.services.skill_extractor import SkillExtractor
 from app.services.domain_classifier import DomainClassifier
 from app.services.report_generator import ReportGenerator
 from app.models.schemas import AnalysisResponse
+from app.services.gemini_feedback import generate_feedback, match_skills
+from starlette.concurrency import run_in_threadpool
+from zipfile import ZipFile
+from io import BytesIO
 
 app = FastAPI(
     title="NexGenCV AI API",
@@ -60,7 +64,7 @@ async def health_check():
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)
-async def analyze_resume(file: UploadFile = File(...)):
+async def analyze_resume(file: UploadFile = File(...), job_description: str = Form("", max_length=6000), use_gemini: bool = Form(False)):
     """
     Analyze uploaded resume file (PDF/DOCX) and generate ATS score, skill matrix, and insights.
     """
@@ -84,6 +88,15 @@ async def analyze_resume(file: UploadFile = File(...)):
             detail="File size exceeds the 5MB maximum limit."
         )
     
+    if file_ext == ".docx":
+        try:
+            with ZipFile(BytesIO(content)) as archive:
+                if sum(item.file_size for item in archive.infolist()) > 30_000_000:
+                    raise ValueError("Expanded size limit")
+        except Exception:
+            raise HTTPException(400, "Invalid or excessively large DOCX file.")
+    elif not content.startswith(b"%PDF"):
+        raise HTTPException(400, "Invalid PDF file.")
     tmp_path = None
     try:
         # Create temp file safely
@@ -92,7 +105,9 @@ async def analyze_resume(file: UploadFile = File(...)):
             tmp_path = tmp_file.name
         
         # 4. Parse resume text
-        parsed_data = resume_parser.parse(tmp_path, file_ext)
+        parsed_data = await run_in_threadpool(resume_parser.parse, tmp_path, file_ext)
+        if not parsed_data["raw_text"].strip():
+            raise HTTPException(422, "No readable resume text found. Try a text-based PDF or DOCX.")
         parsing_method = parsed_data.get("parsing_method", "standard")
         ocr_confidence = parsed_data.get("ocr_confidence")
         
@@ -111,6 +126,8 @@ async def analyze_resume(file: UploadFile = File(...)):
             ocr_confidence=ocr_confidence
         )
         
+        job_match = match_skills(skills_data, skill_extractor.extract(job_description)) if job_description.strip() else None
+        feedback, gemini_status = (await generate_feedback(parsed_data["raw_text"],job_description,parsed_data["candidate"])) if use_gemini else (None,"not_requested")
         # Build response schema
         response = AnalysisResponse(
             success=True,
@@ -127,11 +144,16 @@ async def analyze_resume(file: UploadFile = File(...)):
             suggestions=ats_analysis["suggestions"],
             keywords_analysis=ats_analysis["keywords_analysis"],
             parsing_method=parsing_method,
-            ocr_confidence=ocr_confidence
+            ocr_confidence=ocr_confidence,
+            job_match=job_match,
+            gemini_status=gemini_status,
+            gemini_feedback=feedback.model_dump() if feedback else None
         )
         
         return response
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Resume processing failed")
         raise HTTPException(status_code=500, detail="Unable to process the resume.") from e
@@ -149,8 +171,11 @@ async def download_report(request: Request):
     Generate downloadable PDF report from analysis results.
     """
     try:
-        analysis_data = await request.json()
-        pdf_bytes = report_generator.generate_pdf(analysis_data)
+        raw = await request.body()
+        if len(raw) > 1_000_000:
+            raise HTTPException(413, "Report payload exceeds 1 MB.")
+        analysis_data = AnalysisResponse.model_validate_json(raw).model_dump()
+        pdf_bytes = await run_in_threadpool(report_generator.generate_pdf, analysis_data)
         
         return Response(
             content=pdf_bytes,
@@ -159,6 +184,8 @@ async def download_report(request: Request):
                 "Content-Disposition": "attachment; filename=NexGenCV-Analysis-Report.pdf"
             }
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Report generation failed")
         raise HTTPException(status_code=500, detail="Unable to generate the report.") from e

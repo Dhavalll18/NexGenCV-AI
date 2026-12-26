@@ -1,36 +1,32 @@
-# NexGenCV AI | Resume Intelligence
+# NexGenCV AI
 
-A full-stack resume analysis project that turns PDF or DOCX files into structured candidate insights and downloadable reports. Built with FastAPI and Next.js.
+Resume intelligence and coaching project built with Next.js, TypeScript, Tailwind CSS, FastAPI, Python and optional Gemini feedback.
 
 ## Features
 
-- PDF and DOCX parsing, with OCR support for scanned PDFs.
-- Weighted, heuristic ATS compatibility score with an explainable breakdown.
-- Skill extraction, career-domain classification, project and experience extraction.
-- Suggestions and keyword feedback for improving a resume.
-- Downloadable PDF analysis report using ReportLab.
+- Upload PDF or DOCX resumes up to 5 MB. OCR fallback for scanned PDFs when Tesseract and Poppler are installed.
+- Local weighted ATS-style score, technical skills, candidate sections, issues and recommendations.
+- Optional job description comparison: recognized technical skills matched and missing; the coverage percentage is not a hiring probability.
+- Optional Gemini coaching feedback (strengths, improvements and interview questions), separately labeled. The feature requires an explicit user opt-in and a configured backend key; basic contact redaction is applied before sending resume text to Google.
+- Downloadable local PDF analysis report with candidate and scoring information.
+- Responsive Next.js dashboard, explicit loading/error states and report download.
 
-The score is an educational estimate, **not an actual employer ATS result or hiring prediction**. The current backend uses local parsing and heuristics, not an external LLM.
+**The ATS score is a heuristic estimate, not an actual employer ATS result.** Extraction can be incomplete. Missing qualifications and dates are not fabricated. Gemini output should be reviewed before using it.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Next.js upload] --> B[FastAPI]
-    B --> C[PDF / DOCX parser]
-    C --> D[OCR fallback]
-    C --> E[Skills + scoring + domain classifier]
-    D --> E
-    E --> F[Results dashboard]
-    F --> G[ReportLab PDF]
+  U[Next.js upload and optional job description] --> A[FastAPI]
+  A --> P[PDF / DOCX / OCR]
+  P --> S[Local skill extraction and weighted scoring]
+  S --> D[Results dashboard]
+  P --> G{Explicit Gemini opt-in?}
+  G -->|Yes| R[Basic contact redaction]
+  R --> L[Gemini feedback]
+  L --> D
+  D --> PDF[ReportLab PDF]
 ```
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | Next.js, TypeScript, Tailwind CSS |
-| Backend | Python 3.11, FastAPI, Pydantic |
-| Document processing | PyMuPDF, pypdf, python-docx, Tesseract OCR |
-| Reports | ReportLab |
 
 ## Run locally
 
@@ -43,7 +39,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-On Windows, activate with `.venv\Scripts\activate`. OCR may require Tesseract and Poppler installed on the system.
+On Windows, use `.venv\Scripts\Activate.ps1`. OCR requires Tesseract and Poppler on the system.
 
 In another terminal:
 
@@ -53,25 +49,27 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000 and API docs at http://localhost:8000/docs. The frontend rewrites API calls through `BACKEND_URL` (default http://localhost:8000).
+Open http://localhost:3000. API docs: http://localhost:8000/docs. Set `BACKEND_URL` on the Next.js server to route requests to another backend.
+
+### Gemini configuration
+
+Set `GEMINI_API_KEY` in the backend server environment and optionally `GEMINI_MODEL` to a model available for your key. Do not put keys in frontend code or commit them. If Gemini is unavailable or not requested, local scoring remains functional. The UI explains status and consent. Use sample or redacted resumes; basic redaction does not guarantee removal of all personal details.
 
 ## API
 
 | Method | Endpoint | Purpose |
-| --- | --- | --- |
+|---|---|---|
 | GET | /health | Health check |
-| POST | /api/analyze | Multipart resume upload (PDF/DOCX, up to 5 MB) |
+| POST | /api/analyze | Multipart resume, optional job_description, optional use_gemini |
 | POST | /api/download-report | Generate PDF from analysis JSON |
 
-## Code map
+## Tests
 
-- `backend/app/services/` — parsing, OCR, skill extraction, scoring, classification and reports.
-- `backend/app/models/` — typed API response schemas.
-- `frontend/src/components/` — upload and results dashboard.
-- `frontend/src/services/api.ts` — API client.
+```bash
+cd backend
+python -m unittest discover -s tests -v
+```
 
-Uploaded documents are processed using temporary files and cleanup in the request lifecycle. Use sample or redacted resumes for public demos; deployment-level logging, authentication and retention require separate review.
+Tests exercise a generated DOCX resume, local analysis, job-skill matching, date handling, report creation and the Gemini response integration with a test stub. Live Google API calls require a valid key and are not part of these tests.
 
-## Next steps
-
-Add automated API tests, evaluate scoring on representative data, and improve robustness of scanned and multilingual documents.
+This project cleans up temporary files after analysis. Public hosting still requires independent security, privacy, request-rate and retention review. No live cloud deployment is claimed.
