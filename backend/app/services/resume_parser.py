@@ -458,56 +458,84 @@ class ResumeParser:
         
         return projects
 
+    _PROJECT_TECH = re.compile(r"^(?:tech(?:\s+stack)?|stack|technologies|tools|methods)\s*:", re.I)
+    _PROJECT_LINK = re.compile(
+        r"^(?:live(?:\s+(?:demo|link|site))?|demo|source(?:\s+code)?|github|gitlab|repository|repo|website|project\s+link|links?)(?:\s*[:|]|\s*$)",
+        re.I,
+    )
+    _PROJECT_BULLET = re.compile(r"^(?:[•●*]|-\s|\d+[.)]\s)\s*")
+    _PROJECT_METRIC = re.compile(
+        r"\b\d+(?:\.\d+)?\s*%|[$₹]\s*\d+|\b\d+(?:\.\d+)?\s*(?:"
+        r"ms|seconds?|minutes?|hours?|days?|MB|GB|users?|requests?|customers?|clients?|"
+        r"queries|formats?|pages?|endpoints?|(?:REST\s+)?(?:API\s+)?operations?|"
+        r"APIs?|tests?|test\s+cases?|screen\s+sizes?|viewports?|records?|documents?|"
+        r"deployments?|features?|transactions?|x)\b|\b\d+\s*/\s*\d+\b",
+        re.I,
+    )
+
+    def _is_project_link_line(self, line: str) -> bool:
+        return bool(self._PROJECT_LINK.match(line) or re.match(r"^(?:https?://|www\.)", line, re.I))
+
     def _split_project_entries(self, text: str) -> List[str]:
-        lines = [l.strip() for l in text.split('\n') if l.strip()]
-        entries = []
-        current_entry = []
-        
-        for line in lines:
-            # Match project title lines e.g. Project Name — Subtitle or Tech Stack:
-            is_title = ('—' in line or ' | ' in line) and not line.startswith(('•', '-', '*')) and not re.match(r'^(?:Tech|Stack|Technologies|Source Code)', line, re.I)
-            if is_title and current_entry and len(current_entry) >= 2:
-                entries.append('\n'.join(current_entry))
-                current_entry = []
-            current_entry.append(line)
-            
-        if current_entry:
-            entries.append('\n'.join(current_entry))
+        """Split titles, not links, technology declarations or wrapped bullets."""
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        entries, current = [], []
+        for i, line in enumerate(lines):
+            if self._is_project_link_line(line):
+                continue
+            tech = bool(self._PROJECT_TECH.match(line))
+            bullet = bool(self._PROJECT_BULLET.match(line))
+            next_is_tech = i + 1 < len(lines) and bool(self._PROJECT_TECH.match(lines[i + 1]))
+            is_title = (
+                not bullet and not tech and len(line) <= 160
+                and (bool(re.search(r"\s[—–|]\s", line)) or next_is_tech)
+            )
+            if is_title and current:
+                entries.append("\n".join(current))
+                current = []
+            # Ignore orphan technology/bullet lines rather than inventing a project title.
+            if not current and (tech or bullet):
+                continue
+            current.append(line)
+        if current:
+            entries.append("\n".join(current))
         return entries
 
     def _parse_project_entry(self, entry: str) -> Project:
-        lines = [l.strip() for l in entry.split('\n') if l.strip()]
-        
-        title = None
-        technologies = []
-        description_bullets = []
-        
-        for i, line in enumerate(lines):
-            # Check if line is a tech stack declaration (regardless of position)
-            is_tech_line = bool(re.search(r'^\s*(?:Tech\s+Stack|Tech|Stack|Technologies)[:\s]+', line, re.IGNORECASE))
-            
-            if is_tech_line:
-                tech_str = re.sub(r'^(?:Tech\s+Stack|Tech|Stack|Technologies)[:\s]+', '', line, flags=re.IGNORECASE).strip()
-                techs = [t.strip() for t in tech_str.split(',') if t.strip()]
-                technologies.extend(techs)
-            elif i == 0 and not title:
-                # First non-tech-stack line is the title
-                title = line.lstrip('• ').strip()
-            elif line.startswith(('•', '-', '*', '●')):
-                description_bullets.append(line)
-            elif not technologies and any(tech in line.lower() for tech in ['react', 'node', 'express', 'mongodb', 'python', 'html', 'css', 'tailwind', 'jwt', 'sql', 'javascript']):
-                # Implicit tech list line (no prefix)
-                techs = [t.strip() for t in line.split(',') if t.strip()]
-                technologies.extend(techs)
-            elif title:
-                description_bullets.append(line)
-                
-        score = 60 + (min(len(technologies), 5) * 5) + (min(len(description_bullets), 5) * 5)
-        
+        lines = [line.strip() for line in entry.splitlines() if line.strip()]
+        title = lines[0] if lines and not self._is_project_link_line(lines[0]) else ""
+        technologies, descriptions = [], []
+        for line in lines[1:]:
+            if self._is_project_link_line(line):
+                continue
+            if self._PROJECT_TECH.match(line):
+                tech_str = self._PROJECT_TECH.sub("", line, count=1).strip()
+                technologies.extend(t.strip() for t in tech_str.split(",") if t.strip())
+            elif self._PROJECT_BULLET.match(line):
+                descriptions.append(self._PROJECT_BULLET.sub("", line, count=1).strip())
+            elif descriptions:
+                # A PDF wraps long bullets; a continuation is not another achievement.
+                descriptions[-1] += " " + line
+            else:
+                descriptions.append(line)
+        technologies = list({t.casefold(): t for t in technologies}.values())
+        descriptions = list({re.sub(r"\s+", " ", d).casefold(): d for d in descriptions if d}.values())
+        substantive = [d for d in descriptions if len(re.findall(r"\b[\w-]+\b", d)) >= 6]
+        verb_pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, self.ACTION_VERBS + ["tested", "deployed", "evaluated", "benchmarked"])) + r")\b", re.I)
+        actions = sum(bool(verb_pattern.search(d)) for d in substantive)
+        evidence = [d for d in substantive if self._PROJECT_METRIC.search(d)]
+        # Evaluate stated evidence, not real-world verification or number of projects.
+        score = (
+            (20 if title else 0)
+            + min(15, len(technologies) * 5)
+            + min(30, len(substantive) * 10)
+            + min(20, actions * 10)
+            + (15 if evidence else 0)
+        )
         return Project(
-            title=title or "Software Project",
-            technologies=list(dict.fromkeys(technologies)),  # preserve order, deduplicate
-            description='\n'.join(description_bullets[:5]) if description_bullets else None,
-            impact=None,
-            score=min(100, score)
+            title=title,
+            technologies=technologies,
+            description="\n".join(substantive[:5]) if substantive else None,
+            impact=evidence[0] if evidence else None,
+            score=min(100, score),
         )
