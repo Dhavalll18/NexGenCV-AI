@@ -46,9 +46,9 @@ class ATSScorer:
         'experience', 'education', 'skills'
     ]
     
-    RECOMMENDED_SECTIONS = [
-        'summary', 'projects', 'certifications'
-    ]
+    # Certifications, where relevant, are an alternative to projects rather than
+    # a compulsory credential. Never encourage inventing qualifications.
+    RECOMMENDED_SECTIONS = ['summary', 'projects', 'certifications']
     
     @staticmethod
     def _has_keyword(text: str, keyword: str) -> bool:
@@ -184,8 +184,11 @@ class ATSScorer:
         
         # Also check for general action verbs
         action_verbs = [
-            'achieved', 'built', 'created', 'delivered', 'enhanced',
-            'generated', 'improved', 'launched', 'managed', 'optimized'
+            'achieved', 'analyzed', 'architected', 'automated', 'built',
+            'collaborated', 'created', 'delivered', 'deployed', 'designed',
+            'developed', 'enhanced', 'evaluated', 'generated', 'implemented',
+            'improved', 'integrated', 'launched', 'managed', 'optimized',
+            'reduced', 'resolved', 'tested', 'validated'
         ]
         verb_count = sum(1 for v in action_verbs if self._has_keyword(text_lower, v))
         
@@ -211,10 +214,13 @@ class ATSScorer:
         if candidate_dict.get('phone'):
             score += 10
         
-        # Recommended sections (20 points)
-        for section in self.RECOMMENDED_SECTIONS:
-            if section in sections and len(sections[section].strip()) > 20:
-                score += 7
+        # Summary and supporting evidence (20 points). Certifications are
+        # optional; a relevant project section can satisfy the evidence criterion.
+        if len(sections.get('summary', '').strip()) > 20:
+            score += 10
+        if any(len(sections.get(section, '').strip()) > 20
+               for section in ('projects', 'certifications')):
+            score += 10
         
         return min(100, score)
     
@@ -333,16 +339,17 @@ class ATSScorer:
         if not projects:
             return 40  # No projects is not terrible
         
-        score = 50  # Base score for having projects
-        
-        # Score based on project count and quality
-        for project in projects[:5]:
-            project_dict = project.dict() if hasattr(project, 'dict') else project
-            project_score = project_dict.get('score', 0)
-            score += project_score * 0.1
-        
-        return min(100, int(score))
-    
+        # Average the quality of distinct projects, not the count. One strong
+        # project can score as highly as several; duplicate titles confer no bonus.
+        quality = {}
+        for project in projects:
+            item = project.dict() if hasattr(project, 'dict') else project
+            title = str(item.get('title') or '').strip().casefold()
+            if not title or title in quality:
+                continue
+            quality[title] = max(0, min(100, float(item.get('score', 0) or 0)))
+        return round(sum(quality.values()) / len(quality)) if quality else 40
+
     def _get_score_category(self, score: int) -> str:
         """Get score category label"""
         if score >= 80:
@@ -481,7 +488,7 @@ class ATSScorer:
             suggestions.append(Suggestion(
                 category='Skills',
                 title='Add in-demand skills',
-                description=f'Consider adding these high-demand skills for {domain} roles:',
+                description=f'Consider these common {domain} skills only if relevant to the job description and supported by your actual experience:',
                 priority='High',
                 examples=missing_skills[:5]
             ))
@@ -526,13 +533,21 @@ class ATSScorer:
             ))
         
         # Project suggestions
-        if not projects or len(projects) < 2:
+        if not projects:
             suggestions.append(Suggestion(
                 category='Projects',
-                title='Highlight more projects',
-                description='Adding 2-3 relevant projects can significantly strengthen your resume.',
+                title='Highlight relevant work if applicable',
+                description='A project or work sample can demonstrate practical skills. One well-described project is sufficient.',
                 priority='Medium',
-                examples=['Include project name, technologies used, and measurable impact']
+                examples=['Include project name, technologies used, and truthful measurable scope or outcomes']
+            ))
+        elif self._calculate_project_score(projects) < 80:
+            suggestions.append(Suggestion(
+                category='Projects',
+                title='Strengthen project evidence',
+                description='Describe your actual contribution, implementation details and measurable scope or outcomes instead of adding projects for quantity.',
+                priority='Medium',
+                examples=['Name the technologies, explain what you built, and include a substantiated result when available']
             ))
         
         # Keywords suggestions
@@ -542,7 +557,7 @@ class ATSScorer:
             suggestions.append(Suggestion(
                 category='Keywords',
                 title='Add industry keywords',
-                description=f'These keywords are commonly used in {domain} job descriptions:',
+                description=f'These are broad {domain} keywords, not required qualifications. Add them only when relevant to the target role and supported by your experience:',
                 priority='Medium',
                 examples=missing_keywords
             ))
