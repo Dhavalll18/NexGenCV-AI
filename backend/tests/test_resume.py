@@ -43,6 +43,18 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(parser._estimate_duration_months("Jun 2025 – Jul 2025"),2)
         self.assertEqual(parser._estimate_duration_months("Unknown"),0)
         self.assertEqual(parser._extract_experience("Python skills", "").positions,[])
+    def test_request_guard(self):
+        with TestClient(app) as c:
+            response=c.get("/health")
+            self.assertEqual(response.headers["x-content-type-options"],"nosniff")
+            response=c.post("/api/analyze",headers={"Content-Length":"99999999"},content=b"")
+            self.assertEqual(response.status_code,413)
+        from app.limits import SlidingLimit
+        from fastapi import HTTPException
+        guard=SlidingLimit(1)
+        guard.check()
+        with self.assertRaises(HTTPException): guard.check()
+
     def test_keyword_boundaries(self):
         from app.services.ats_scorer import ATSScorer
         self.assertFalse(ATSScorer._has_keyword("capital investment", "api"))

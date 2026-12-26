@@ -11,6 +11,7 @@ import tempfile
 import time
 from collections import deque
 from threading import Lock
+from app.limits import SlidingLimit, add_security
 from typing import Optional
 
 from app.services.resume_parser import ResumeParser
@@ -50,6 +51,9 @@ logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB Limit
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+analysis_limit = SlidingLimit(30)
+report_limit = SlidingLimit(30)
+add_security(app, MAX_FILE_SIZE + 512 * 1024)
 # Protect the shared public Gemini quota; local analysis remains available.
 _gemini_attempts = deque()
 _gemini_lock = Lock()
@@ -83,6 +87,7 @@ async def analyze_resume(file: UploadFile = File(...), job_description: str = Fo
     """
     Analyze uploaded resume file (PDF/DOCX) and generate ATS score, skill matrix, and insights.
     """
+    analysis_limit.check()
     # 1. Validate file extension
     file_ext = os.path.splitext(file.filename or "")[1].lower()
     if file_ext not in ALLOWED_EXTENSIONS:
@@ -191,6 +196,7 @@ async def download_report(request: Request):
     Generate downloadable PDF report from analysis results.
     """
     try:
+        report_limit.check()
         raw = bytearray()
         async for chunk in request.stream():
             if len(raw) + len(chunk) > 1_000_000:

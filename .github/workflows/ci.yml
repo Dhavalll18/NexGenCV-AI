@@ -28,3 +28,7 @@ jobs:
       # Align with Vercel's installer while optional platform packages are refreshed.
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --workers=1
+

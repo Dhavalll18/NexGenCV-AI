@@ -2,6 +2,8 @@
 
 Resume intelligence and coaching project built with Next.js, TypeScript, Tailwind CSS, FastAPI, Python and optional Gemini feedback.
 
+[Open live app](https://nexgencv-ai.vercel.app/) · [Interview walkthrough](INTERVIEW_GUIDE.md)
+
 ## Features
 
 - Upload PDF or DOCX resumes up to 5 MB. Layout-sorted PyMuPDF parsing preserves text boxes and columns. OCR fallback for scanned PDFs when Tesseract and Poppler are installed.
@@ -9,7 +11,8 @@ Resume intelligence and coaching project built with Next.js, TypeScript, Tailwin
 - Optional job description comparison: recognized technical skills matched and missing; the coverage percentage is not a hiring probability.
 - Optional Gemini coaching feedback (strengths, improvements and interview questions), separately labeled. The feature requires an explicit user opt-in and a configured backend key; basic contact redaction is applied before sending resume text to Google.
 - Downloadable local PDF analysis report with candidate and scoring information.
-- Responsive Next.js dashboard, explicit loading/error states and report download.
+- Responsive frosted-glass dashboard with persisted light/dark preference, explicit loading/error states and report download.
+- Process-local request and Gemini quota limits, declared body-size guard, report streaming size check and no-store API responses.
 
 **The ATS score is a heuristic estimate, not an actual employer ATS result.** Extraction can be incomplete. Missing qualifications and dates are not fabricated. Gemini output should be reviewed before using it.
 
@@ -45,7 +48,7 @@ In another terminal:
 
 ```bash
 cd NexGenCV-AI/frontend
-npm ci
+npm install
 npm run dev
 ```
 
@@ -72,4 +75,17 @@ python -m unittest discover -s tests -v
 
 Tests exercise a generated DOCX resume, local analysis, job-skill matching, date handling, report creation and the Gemini response integration with a test stub. Live Google API calls require a valid key and are not part of these tests.
 
-This project cleans up temporary files after analysis. Public hosting still requires independent security, privacy, request-rate and retention review. No live cloud deployment is claimed.
+This project cleans up temporary files after analysis. Public hosting still requires independent security, privacy, request-rate and retention review. The portfolio deployment runs on Vercel with a Render backend. Free hosting may cold start. Limits are process-local, not distributed; a production deployment needs a gateway, monitoring and independent security review.
+
+### Mobile browser checks
+
+The Playwright suite checks 375 px, 390 px and 1366 px layouts, theme persistence, upload selection and file removal. Backend tests cover actual parsing and PDF creation.
+
+```bash
+cd frontend
+npm install
+npm install --no-save --package-lock=false @playwright/test
+npx playwright install chromium
+npm run build
+npx playwright test
+```
