@@ -4,7 +4,7 @@ Resume intelligence and coaching project built with Next.js, TypeScript, Tailwin
 
 ## Features
 
-- Upload PDF or DOCX resumes up to 5 MB. OCR fallback for scanned PDFs when Tesseract and Poppler are installed.
+- Upload PDF or DOCX resumes up to 5 MB. Layout-sorted PyMuPDF parsing preserves text boxes and columns. OCR fallback for scanned PDFs when Tesseract and Poppler are installed.
 - Local weighted ATS-style score, technical skills, candidate sections, issues and recommendations.
 - Optional job description comparison: recognized technical skills matched and missing; the coverage percentage is not a hiring probability.
 - Optional Gemini coaching feedback (strengths, improvements and interview questions), separately labeled. The feature requires an explicit user opt-in and a configured backend key; basic contact redaction is applied before sending resume text to Google.

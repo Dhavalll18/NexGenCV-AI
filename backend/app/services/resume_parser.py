@@ -55,6 +55,7 @@ class ResumeParser:
             has_tables = self._check_docx_tables(file_path)
             has_images = self._check_docx_images(file_path)
         
+        raw_text = raw_text.replace(chr(127), "•")
         sections = self._identify_sections(raw_text)
         candidate = self._extract_candidate_info(raw_text)
         experience = self._extract_experience(raw_text, sections.get('experience', ''))
@@ -101,16 +102,18 @@ class ResumeParser:
         return standard_text, parsing_method, confidence
 
     def _extract_pdf_text(self, file_path: str) -> str:
-        text = ""
+        # Layout-sorted text preserves columns and text boxes in modern resumes.
         try:
+            import fitz
+            with fitz.open(file_path) as document:
+                if len(document)>100:
+                    raise ValueError("PDF exceeds 100 pages")
+                return "\n".join(page.get_text(sort=True) for page in document)
+        except ImportError:
             reader = PdfReader(file_path)
-            for page in reader.pages:
-                page_text = page.extract_text()
-                if page_text:
-                    text += page_text + "\n"
-        except Exception as e:
-            raise Exception(f"Error parsing PDF: {str(e)}")
-        return text
+            if len(reader.pages)>100:
+                raise ValueError("PDF exceeds 100 pages")
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
 
     def _extract_docx_text(self, file_path: str) -> str:
         text = ""
@@ -184,7 +187,7 @@ class ResumeParser:
             # Match section headers
             for section_type, headers in self.SECTION_HEADERS.items():
                 for header in headers:
-                    if line_lower == header or line_lower == header + ':' or line_lower.startswith(header + ' ') and len(line_lower) < 35:
+                    if line_lower.rstrip(':').strip() == header and not (current_section == 'projects' and header in {'tech stack','technologies'}):
                         section_found = section_type
                         break
                 if section_found:
@@ -375,90 +378,63 @@ class ResumeParser:
             total_years=round(total_months / 12, 1),
             total_months=total_months,
             positions=positions,
-            overall_quality=overall_quality
+            overall_quality=overall_quality,
+            total_roles=len(positions),
+            action_verb_count=sum(p.action_verbs_count for p in positions),
+            metrics_count=sum(p.has_metrics for p in positions)
         )
+
+    _ROLE = re.compile(r"\b(?:developer|engineer|intern|manager|lead|analyst|designer|consultant|assistant|specialist|trainee|researcher)\b",re.I)
+    _DATE = re.compile(r"(?:\d{1,2}\s*[-–]\s*\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}(?:\s*\(\d+\s+days?\))?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*\d{4}\s*(?:[-–—]|to)\s*(?:present|current|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*\d{4}))",re.I)
 
     def _split_experience_entries(self, text: str) -> List[str]:
-        lines = [l for l in text.split('\n') if l.strip()]
-        entries = []
-        current_entry = []
-        
-        for line in lines:
-            # Check if line starts a new job entry (Role – Company or Date)
-            date_match = re.search(r'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*\d{4}', line, re.IGNORECASE)
-            is_header = ('–' in line or '-' in line or '|' in line) and not line.strip().startswith(('•', '-', '*'))
-            
-            if (date_match or is_header) and current_entry and len(current_entry) >= 2:
-                entries.append('\n'.join(current_entry))
-                current_entry = []
-            current_entry.append(line)
-            
-        if current_entry:
-            entries.append('\n'.join(current_entry))
-        return entries if entries else [text]
+        entries, current = [], []
+        for line in (l.strip() for l in text.splitlines() if l.strip()):
+            bullet = line.startswith(("•","- ","*","●"))
+            heading = not bullet and bool(self._ROLE.search(line)) and bool(re.search(r"\s[–—|]\s|\s-\s",line))
+            if heading and current:
+                entries.append("\n".join(current))
+                current = []
+            current.append(line)
+        if current:
+            entries.append("\n".join(current))
+        return entries
 
     def _parse_experience_entry(self, entry: str) -> Experience:
-        lines = [l.strip() for l in entry.split('\n') if l.strip()]
-        
-        company = None
-        role = None
-        duration = None
+        lines = [l.strip() for l in entry.splitlines() if l.strip()]
+        company = role = duration = None
         bullets = []
-        
         for line in lines:
-            if line.startswith(('•', '-', '*', '●')):
+            if line.startswith(("•","- ","*","●")):
                 bullets.append(line)
                 continue
-                
-            # Date line
-            date_match = re.search(
-                r'((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*\d{4})\s*[-–—to]+\s*(?:Present|Current|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*\d{4})',
-                line, re.IGNORECASE
-            )
-            if date_match:
-                duration = date_match.group()
-            
-            # Header line: Role – Company
-            if ('–' in line or '-' in line or '|' in line) and not role:
-                parts = re.split(r'[-–|]', line)
-                if len(parts) >= 2:
-                    role = parts[0].strip()
-                    # Clean company name from dates if present
-                    comp_part = parts[1].strip()
-                    comp_clean = re.sub(r'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*\d{4}.*', '', comp_part, flags=re.IGNORECASE).strip()
-                    company = comp_clean if comp_clean else comp_part
-            elif not role and any(kw in line.lower() for kw in ['developer', 'engineer', 'intern', 'manager', 'lead', 'analyst', 'designer']):
-                role = line
-            elif not company and len(line) < 50 and not date_match:
-                company = line
-
-        action_count = 0
-        has_metrics = False
-        for b in bullets:
-            b_lower = b.lower()
-            if any(v in b_lower for v in self.ACTION_VERBS):
-                action_count += 1
-            if re.search(r'\d+%|\$\d+|improved|increased|reduced', b_lower):
-                has_metrics = True
-                
-        quality = 60 + (action_count * 10) + (20 if has_metrics else 0)
-        
-        return Experience(
-            company=company,
-            role=role,
-            duration=duration,
-            description='\n'.join(bullets[:6]) if bullets else entry,
-            bullet_quality=min(100, quality),
-            has_metrics=has_metrics,
-            action_verbs_count=action_count
-        )
+            date = self._DATE.search(line)
+            if date:
+                duration = date.group().strip()
+                line = line[:date.start()].strip(" |–—-")
+            if line and not role and self._ROLE.search(line):
+                parts = re.split(r"\s+[–—|]\s+|\s+-\s+",line,maxsplit=1)
+                if len(parts)==2:
+                    first,second=parts
+                    if self._ROLE.search(second) and not self._ROLE.search(first):
+                        company,role=first.strip(),second.strip()
+                    elif self._ROLE.search(first):
+                        role,company=first.strip(),second.strip()
+                else:
+                    role=line
+            elif bullets and line and not date:
+                bullets[-1] += " "+line
+        action_count = sum(any(v in b.lower() for v in self.ACTION_VERBS) for b in bullets)
+        has_metrics = any(re.search(r"\b\d+(?:\.\d+)?%|[$₹]\s*\d+|\b\d+\s+(?:users|requests|customers|hours|days|ms)\b",b,re.I) for b in bullets)
+        quality = min(100,40+min(40,action_count*10)+(20 if has_metrics else 0)) if bullets else 0
+        return Experience(company=company,role=role,duration=duration,description="\n".join(bullets[:6]) or None,bullet_quality=quality,has_metrics=has_metrics,action_verbs_count=action_count)
 
     def _estimate_duration_months(self, duration_str: str) -> int:
         """Only calculate duration when both calendar months are explicit."""
         from datetime import date
         months = {m.lower():i for i,m in enumerate(("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"),1)}
         matches = re.findall(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*(\d{4})",duration_str,re.I)
-        if not matches:
+        if not matches or re.search(r"\b\d+\s+days?\b",duration_str,re.I):
             return 0
         start_month,start_year=months[matches[0][0].lower()],int(matches[0][1])
         if len(matches)>=2:
@@ -516,7 +492,7 @@ class ResumeParser:
                 technologies.extend(techs)
             elif i == 0 and not title:
                 # First non-tech-stack line is the title
-                title = line.replace('•', '').replace('-', '').strip()
+                title = line.lstrip('• ').strip()
             elif line.startswith(('•', '-', '*', '●')):
                 description_bullets.append(line)
             elif not technologies and any(tech in line.lower() for tech in ['react', 'node', 'express', 'mongodb', 'python', 'html', 'css', 'tailwind', 'jwt', 'sql', 'javascript']):
